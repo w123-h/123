@@ -59,11 +59,12 @@
 
 ## 6. Развёртывание
 
-Репозиторий: https://github.com/w123-h/sait
+Репозиторий: https://github.com/w123-h/123
+(предыдущее зеркало: https://github.com/w123-h/sait)
 
 ```bash
-git clone https://github.com/w123-h/sait.git
-cd sait
+git clone https://github.com/w123-h/123.git
+cd 123
 python -m pip install -r requirements.txt
 python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```

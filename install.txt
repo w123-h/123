@@ -2,8 +2,9 @@
 УСТАНОВКА И ЗАПУСК — Командный Kanban (real-time)
 ==============================================================
 
-Репозиторий: https://github.com/w123-h/sait
-Клонирование: git clone https://github.com/w123-h/sait.git
+Репозиторий: https://github.com/w123-h/123
+Клонирование: git clone https://github.com/w123-h/123.git
+Предыдущее зеркало: https://github.com/w123-h/sait.git
 
 1. ТРЕБОВАНИЯ
    - Python 3.10 или новее (проверка: python --version)
