@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Вход — Командный Kanban</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #0e1726;
+      color: #e8eef7;
+    }
+    .box {
+      width: min(380px, calc(100% - 32px));
+      background: #1b2940;
+      border: 1px solid #2b4060;
+      border-radius: 14px;
+      padding: 24px;
+    }
+    h1 { margin: 0 0 4px; font-size: 1.3rem; }
+    p.sub { margin: 0 0 16px; color: #9fb6d2; font-size: 0.88rem; }
+    label { display: block; margin-bottom: 6px; font-size: 0.85rem; color: #b9cbe0; }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      border-radius: 8px;
+      border: 1px solid #345070;
+      background: #16263b;
+      color: #e8eef7;
+      font: inherit;
+    }
+    .lang-row { display: flex; gap: 10px; align-items: center; }
+    .lang-row label { margin: 0; white-space: nowrap; }
+    .lang-row select { width: auto; flex: 1; margin-bottom: 16px; }
+    button {
+      width: 100%;
+      padding: 11px;
+      border: 0;
+      border-radius: 8px;
+      background: #4f8cff;
+      color: #fff;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #3d7bef; }
+    .link-btn {
+      margin-top: 8px;
+      background: transparent;
+      color: #9fc6ff;
+      font-weight: 400;
+      font-size: 0.86rem;
+      padding: 6px;
+    }
+    .link-btn:hover { background: #21405f; color: #cfe6ff; }
+    #error { min-height: 1.2em; margin: 10px 0 0; color: #ff9aa6; font-size: 0.85rem; }
+  </style>
+</head>
+<body data-page-title="login_title">
+  <form class="box" id="auth-form">
+    <h1 data-i18n="login_heading">Командный Kanban</h1>
+    <p class="sub" id="auth-sub" data-i18n="login_sub_login">Войдите, чтобы работать с доской вместе с командой.</p>
+
+    <div class="lang-row">
+      <label for="lang-select" data-i18n="language">Язык</label>
+      <select id="lang-select" aria-label="Language">
+        <option value="ru" data-i18n="lang_ru">Русский</option>
+        <option value="en" data-i18n="lang_en">English</option>
+      </select>
+    </div>
+
+    <label for="username" data-i18n="label_username">Логин</label>
+    <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+
+    <label id="display-name-label" for="display_name" data-i18n="label_display_name" hidden>Имя в интерфейсе</label>
+    <input id="display_name" name="display_name" type="text" maxlength="128" hidden>
+
+    <label for="password" data-i18n="label_password">Пароль</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+    <label id="confirm-label" for="confirm_password" data-i18n="label_confirm_password" hidden>Повторите пароль</label>
+    <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" hidden>
+
+    <button id="submit-btn" type="submit" data-i18n="sign_in">Войти</button>
+    <button id="mode-switch" class="link-btn" type="button" data-i18n="first_time">Впервые здесь? Зарегистрируйтесь</button>
+    <p id="error" role="alert"></p>
+  </form>
+
+  <script src="/i18n.js"></script>
+  <script>
+    "use strict";
+
+    let mode = "login";
+    const errorBox = document.getElementById("error");
+
+    function setMode(next) {
+      mode = next;
+      const registering = next === "register";
+      for (const id of ["display_name", "display-name-label", "confirm_password", "confirm-label"]) {
+        document.getElementById(id).hidden = !registering;
+      }
+      document.getElementById("display_name").required = registering;
+      document.getElementById("confirm_password").required = registering;
+      if (registering) {
+        document.getElementById("password").autocomplete = "new-password";
+      }
+      document.getElementById("submit-btn").textContent = t(registering ? "sign_up" : "sign_in");
+      document.getElementById("auth-sub").textContent = t(registering ? "login_sub_register" : "login_sub_login");
+      document.getElementById("mode-switch").textContent = t(registering ? "have_account" : "first_time");
+      errorBox.textContent = "";
+    }
+
+    document.getElementById("mode-switch").addEventListener("click", () => {
+      setMode(mode === "login" ? "register" : "login");
+    });
+
+    document.getElementById("lang-select").addEventListener("change", (event) => {
+      setLang(event.target.value, false);
+      setMode(mode);
+    });
+
+    document.getElementById("auth-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      errorBox.textContent = "";
+
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+      const displayName = document.getElementById("display_name").value.trim();
+      const confirm = document.getElementById("confirm_password").value;
+
+      if (mode === "register") {
+        if (!username || !displayName || !password || !confirm) {
+          errorBox.textContent = t("error_fill_fields");
+          return;
+        }
+        if (username.length < 3) {
+          errorBox.textContent = t("error_username_short");
+          return;
+        }
+        if (password.length < 6) {
+          errorBox.textContent = t("error_password_short");
+          return;
+        }
+        if (password !== confirm) {
+          errorBox.textContent = t("error_password_mismatch");
+          return;
+        }
+      }
+
+      const payload = mode === "register"
+        ? { username, password, display_name: displayName, language: getLang() }
+        : { username, password };
+      const path = mode === "register" ? "/api/register" : "/api/login";
+
+      try {
+        const response = await fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(payload)
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          if (response.status === 401) errorBox.textContent = t("error_bad_credentials");
+          else if (response.status === 409) errorBox.textContent = t("error_user_exists");
+          else errorBox.textContent = data.detail || t("error_network");
+          return;
+        }
+        window.location.href = "/";
+      } catch (_) {
+        errorBox.textContent = t("error_network");
+      }
+    });
+
+    setLang(getLang(), false);
+    setMode("login");
+  </script>
+</body>
+</html>

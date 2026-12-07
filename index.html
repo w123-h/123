@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Командный Kanban — реальное время</title>
+  <style>
+    :root {
+      --bg: #0e1726;
+      --panel: #1b2940;
+      --card: #f7f9fc;
+      --text: #e8eef7;
+      --dark-text: #16243b;
+      --accent: #4f8cff;
+      --ok: #2ecc71;
+      --warn: #ffb74d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      background: #142034;
+      border-bottom: 1px solid #263a59;
+    }
+    .header h1 { margin: 0; font-size: 1.2rem; }
+    .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge {
+      background: #21405f;
+      border: 1px solid #2f628f;
+      color: #cfe6ff;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+    }
+    .badge.offline { background: #5a2530; border-color: #a34454; color: #ffd9de; }
+    button {
+      font: inherit;
+      cursor: pointer;
+      border-radius: 8px;
+      border: 1px solid transparent;
+    }
+    .ghost-btn { background: transparent; color: #cfe6ff; border-color: #3a5d86; padding: 6px 12px; }
+    .ghost-btn:hover { background: #21405f; }
+    .realtime { color: #7f95b0; font-weight: 400; font-size: .8rem; }
+    .lang-wrap { display: flex; align-items: center; gap: 6px; font-size: .82rem; color: #9fb6d2; }
+    .lang-wrap select {
+      padding: 5px 8px;
+      border-radius: 8px;
+      border: 1px solid #3a5d86;
+      background: #16263b;
+      color: #e8eef7;
+      font: inherit;
+    }
+    .composer {
+      display: flex;
+      gap: 8px;
+      padding: 16px 20px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    .composer input {
+      flex: 1;
+      min-width: 0;
+      padding: 11px 14px;
+      border-radius: 8px;
+      border: 1px solid #345070;
+      background: #16263b;
+      color: var(--text);
+      font: inherit;
+    }
+    .composer input::placeholder { color: #839ab5; }
+    .primary-btn { background: var(--accent); color: #fff; padding: 10px 18px; font-weight: 600; }
+    .primary-btn:hover { background: #3d7bef; }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      padding: 0 20px 24px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    .column {
+      background: var(--panel);
+      border: 1px solid #2b4060;
+      border-radius: 12px;
+      padding: 12px;
+      min-height: 320px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .column.drag-over { border-color: var(--accent); background: #223a5c; }
+    .column h2 {
+      margin: 0 0 12px;
+      font-size: 0.85rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #9fb6d2;
+      display: flex;
+      justify-content: space-between;
+    }
+    .column h2 span { background: #29405e; border-radius: 999px; padding: 1px 8px; }
+    .task {
+      background: var(--card);
+      color: var(--dark-text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+      cursor: grab;
+      word-break: break-word;
+    }
+    .task:active { cursor: grabbing; }
+    .task .title { font-weight: 600; margin-bottom: 6px; }
+    .task .meta { font-size: 0.75rem; color: #62748e; margin-bottom: 8px; }
+    .task .actions { display: flex; gap: 6px; }
+    .task .actions button { padding: 4px 10px; font-size: 0.8rem; background: #e8eef6; color: #243b55; border-color: #c4d2e2; }
+    .task .actions button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .task .actions .del { margin-left: auto; background: #fdecec; color: #a32632; border-color: #f0c4c7; }
+    .empty { color: #7f95b0; font-size: 0.85rem; padding: 10px 2px; }
+    .hint { max-width: 1100px; margin: 0 auto 24px; padding: 0 20px; color: #839ab5; font-size: 0.82rem; }
+    @media (max-width: 600px) {
+      .header { padding: 12px; }
+      .composer, .board, .hint { padding-left: 12px; padding-right: 12px; }
+    }
+  </style>
+</head>
+<body data-page-title="board_title">
+  <header class="header">
+    <h1><span data-i18n="app_title">Командный Kanban</span> <span class="realtime">/ <span data-i18n="realtime_label">реальное время</span></span></h1>
+    <div class="header-right">
+      <label class="lang-wrap">
+        <span data-i18n="language">Язык</span>
+        <select id="lang-select" aria-label="Language">
+          <option value="ru" data-i18n="lang_ru">Русский</option>
+          <option value="en" data-i18n="lang_en">English</option>
+        </select>
+      </label>
+      <span id="online-status" class="badge offline">Онлайн: подключение...</span>
+      <span id="user-name" class="badge"></span>
+      <button class="ghost-btn" id="logout-btn" type="button" data-i18n="logout">Выйти</button>
+    </div>
+  </header>
+
+  <form class="composer" id="task-form">
+    <input id="new-task-title" type="text" maxlength="500" autocomplete="off"
+           placeholder="Название новой задачи..."
+           data-i18n-placeholder="new_task_placeholder" data-i18n-aria="new_task_placeholder"
+           aria-label="Название новой задачи">
+    <button class="primary-btn" type="submit" data-i18n="add_task">Добавить задачу</button>
+  </form>
+
+  <main class="board" id="board">
+    <section class="column" id="todo" data-status="todo"><h2>To Do <span>0</span></h2></section>
+    <section class="column" id="in_progress" data-status="in_progress"><h2>In Progress <span>0</span></h2></section>
+    <section class="column" id="done" data-status="done"><h2>Done <span>0</span></h2></section>
+  </main>
+
+  <p class="hint" data-i18n="board_hint">Изменения появляются у всех участников сразу. Можно перетащить карточку мышью или нажать стрелку.</p>
+
+  <script src="/i18n.js"></script>
+  <script>
+    "use strict";
+
+    const COLUMNS = [
+      { id: "todo", key: "col_todo", next: "in_progress" },
+      { id: "in_progress", key: "col_in_progress", next: "done" },
+      { id: "done", key: "col_done", next: null }
+    ];
+
+    let tasks = [];
+    let me = null;
+    let socket = null;
+    let reconnectTimer = null;
+    let draggingId = null;
+    let lastOnline = null;
+    let socketState = "connecting"; // connecting | online | offline
+
+    function columnLabel(id) {
+      const column = COLUMNS.find(c => c.id === id);
+      return column ? t(column.key) : id;
+    }
+
+    async function api(path, options = {}) {
+      const response = await fetch(path, {
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        ...options
+      });
+      if (response.status === 401) {
+        window.location.href = "/login";
+        throw new Error("Не авторизован");
+      }
+      if (!response.ok) {
+        let detail = response.statusText;
+        try { detail = (await response.json()).detail || detail; } catch (_) {}
+        throw new Error(detail);
+      }
+      return response.status === 204 ? null : response.json();
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = String(text);
+      return node;
+    }
+
+    function render() {
+      for (const column of COLUMNS) {
+        const section = document.getElementById(column.id);
+        section.textContent = "";
+
+        const heading = el("h2");
+        heading.appendChild(document.createTextNode(columnLabel(column.id) + " "));
+        const counter = el("span", null, String(tasks.filter(t => t.status === column.id).length));
+        heading.appendChild(counter);
+        section.appendChild(heading);
+
+        const inColumn = tasks.filter(t => t.status === column.id);
+        if (!inColumn.length) section.appendChild(el("p", "empty", t("column_empty")));
+
+        for (const task of inColumn) {
+          const card = el("article", "task");
+          card.id = "task-" + task.id;
+          card.draggable = true;
+          card.addEventListener("dragstart", () => { draggingId = task.id; });
+          card.addEventListener("dragend", () => { draggingId = null; });
+
+          card.appendChild(el("div", "title", task.title));
+          const metaText = task.created_by
+            ? t("task_by") + task.created_by + (task.created_at ? " · " + String(task.created_at).slice(0, 16).replace("T", " ") : "")
+            : "";
+          card.appendChild(el("div", "meta", metaText));
+
+          const actions = el("div", "actions");
+          const moveBtn = el("button", null, column.next ? "→" : "✓");
+          moveBtn.type = "button";
+          moveBtn.disabled = !column.next;
+          moveBtn.title = column.next ? t("move_to") + columnLabel(column.next) : t("task_completed");
+          moveBtn.setAttribute("aria-label", moveBtn.title);
+          moveBtn.addEventListener("click", () => changeStatus(task.id, column.next));
+          actions.appendChild(moveBtn);
+
+          const delBtn = el("button", "del", t("delete_task"));
+          delBtn.type = "button";
+          delBtn.addEventListener("click", () => removeTask(task.id));
+          actions.appendChild(delBtn);
+
+          card.appendChild(actions);
+          section.appendChild(card);
+        }
+      }
+    }
+
+    function upsertTask(task) {
+      const index = tasks.findIndex(t => t.id === task.id);
+      if (index === -1) tasks.push(task);
+      else tasks[index] = task;
+      render();
+    }
+
+    async function changeStatus(id, status) {
+      if (!status) return;
+      try {
+        await api("/api/tasks/" + id, { method: "PATCH", body: JSON.stringify({ status }) });
+      } catch (error) { console.error(error); }
+    }
+
+    async function removeTask(id) {
+      try {
+        await api("/api/tasks/" + id, { method: "DELETE" });
+      } catch (error) { console.error(error); }
+    }
+
+    document.getElementById("task-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = document.getElementById("new-task-title");
+      const title = input.value.trim();
+      if (!title) return;
+      input.value = "";
+      try {
+        await api("/api/tasks", { method: "POST", body: JSON.stringify({ title }) });
+      } catch (error) {
+        console.error(error);
+        input.value = title;
+      }
+    });
+
+    for (const column of COLUMNS) {
+      const section = document.getElementById(column.id);
+      section.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        section.classList.add("drag-over");
+      });
+      section.addEventListener("dragleave", () => section.classList.remove("drag-over"));
+      section.addEventListener("drop", (event) => {
+        event.preventDefault();
+        section.classList.remove("drag-over");
+        if (draggingId !== null) changeStatus(draggingId, column.id);
+        draggingId = null;
+      });
+    }
+
+    function paintOnline() {
+      const badge = document.getElementById("online-status");
+      if (socketState !== "online") {
+        badge.textContent = socketState === "offline" ? t("online_disconnected") : t("online_connecting");
+        badge.classList.add("offline");
+        return;
+      }
+      const names = (lastOnline && lastOnline.users ? lastOnline.users : []).join(", ");
+      const count = lastOnline ? lastOnline.count : 0;
+      badge.textContent = t("online_prefix") + count + (names ? " (" + names + ")" : "");
+      badge.classList.remove("offline");
+    }
+
+    function showOnline(message) {
+      lastOnline = message;
+      socketState = "online";
+      paintOnline();
+    }
+
+    function connectSocket() {
+      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      socket = new WebSocket(protocol + "://" + window.location.host + "/ws");
+      socket.onmessage = (event) => {
+        let message;
+        try { message = JSON.parse(event.data); } catch (_) { return; }
+        if (message.type === "online_status") showOnline(message);
+        else if (message.type === "new_task") upsertTask(message.task);
+        else if (message.type === "update_task") {
+          tasks = tasks.map(t => t.id === message.task_id ? { ...t, status: message.status } : t);
+          render();
+        } else if (message.type === "delete_task") {
+          tasks = tasks.filter(t => t.id !== message.task_id);
+          render();
+        }
+      };
+      socket.onclose = () => {
+        socketState = "offline";
+        paintOnline();
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(connectSocket, 2000);
+      };
+    }
+
+    document.getElementById("lang-select").addEventListener("change", async (event) => {
+      const language = event.target.value;
+      setLang(language, false);
+      render();
+      paintOnline();
+      if (me) {
+        try {
+          await api("/api/me/language", { method: "POST", body: JSON.stringify({ language }) });
+        } catch (error) { console.error(error); }
+      }
+    });
+
+    window.addEventListener("languagechange", () => {
+      render();
+      paintOnline();
+    });
+
+    document.getElementById("logout-btn").addEventListener("click", async () => {
+      try { await api("/api/logout", { method: "POST" }); } catch (_) {}
+      window.location.href = "/login";
+    });
+
+    async function init() {
+      try {
+        me = await api("/api/me");
+        document.getElementById("user-name").textContent = me.display_name;
+        setLang(me.language || getLang(), false);
+      } catch (_) { return; }
+      paintOnline();
+      try {
+        tasks = await api("/api/tasks");
+        render();
+      } catch (error) { console.error(error); }
+      connectSocket();
+    }
+
+    init();
+  </script>
+</body>
+</html>
