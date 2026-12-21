@@ -1,12 +1,4 @@
-﻿# -*- coding: utf-8 -*-
-"""
-Real-time Kanban — совместная работа команды в реальном времени.
-
-Стек: FastAPI + SQLAlchemy (SQLite) + WebSocket.
-Авторизация: пользователь/пароль -> сессионный cookie (таблица sessions).
-Все изменения доски рассылаются подключённым клиентам через WebSocket.
-"""
-import hashlib
+﻿import hashlib
 import hmac
 import secrets
 from datetime import datetime, timedelta
@@ -32,7 +24,6 @@ SESSION_COOKIE = "kanban_session"
 SESSION_TTL_SECONDS = 60 * 60 * 12
 VALID_STATUSES = ("todo", "in_progress", "done")
 
-# Логины по умолчанию (дублируются в login.txt). Пароли в БД хранятся хэшем.
 DEFAULT_USERS = (
     ("admin", "Admin123!", "Администратор"),
     ("alice", "Alice123!", "Алиса"),
@@ -40,7 +31,10 @@ DEFAULT_USERS = (
 )
 
 
-# ---------- Модели ----------
+def is_secure(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-proto", "")
+    return request.url.scheme == "https" or forwarded.split(",")[0].strip() == "https"
+
 
 class User(Base):
     __tablename__ = "users"
@@ -71,8 +65,6 @@ class Task(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-
-# ---------- Пароли и сессии ----------
 
 def hash_password(password: str, salt: Optional[str] = None) -> str:
     salt = salt or secrets.token_hex(16)
@@ -120,11 +112,9 @@ def current_user(request: Request) -> User:
     return user
 
 
-# ---------- WebSocket: онлайн-статус и рассылка событий ----------
-
 class ConnectionManager:
     def __init__(self) -> None:
-        self.active: Dict[WebSocket, str] = {}  # socket -> display_name
+        self.active: Dict[WebSocket, str] = {}
 
     async def connect(self, websocket: WebSocket, display_name: str) -> None:
         await websocket.accept()
@@ -158,13 +148,10 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
-# ---------- Инициализация БД ----------
-
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
     with engine.connect() as conn:
         conn.exec_driver_sql("PRAGMA journal_mode=WAL")
-        # Миграция для баз, созданных до появления языковых настроек.
         columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(users)")}
         if "language" not in columns:
             conn.exec_driver_sql(
@@ -191,8 +178,6 @@ init_db()
 app = FastAPI(title="Real-time Kanban")
 
 
-# ---------- Страницы ----------
-
 @app.get("/")
 async def index(request: Request):
     if not user_by_token(request.cookies.get(SESSION_COOKIE)):
@@ -215,10 +200,8 @@ async def health():
     return {"status": "ok"}
 
 
-# ---------- Авторизация и регистрация ----------
-
 @app.post("/api/login")
-async def login(body: dict):
+async def login(body: dict, request: Request):
     username = str(body.get("username", "")).strip()
     password = str(body.get("password", ""))
     with SessionLocal() as db:
@@ -252,13 +235,13 @@ async def login(body: dict):
         max_age=SESSION_TTL_SECONDS,
         httponly=True,
         samesite="lax",
+        secure=is_secure(request),
     )
     return response
 
 
 @app.post("/api/register")
-async def register(body: dict):
-    """Регистрация пользователя, который зашёл впервые."""
+async def register(body: dict, request: Request):
     username = str(body.get("username", "")).strip()
     display_name = str(body.get("display_name", "")).strip() or username
     password = str(body.get("password", ""))
@@ -297,7 +280,7 @@ async def register(body: dict):
         )
         db.commit()
         payload = {
-            "username": username,
+            "username": user.username,
             "display_name": user.display_name,
             "language": language,
         }
@@ -309,6 +292,7 @@ async def register(body: dict):
         max_age=SESSION_TTL_SECONDS,
         httponly=True,
         samesite="lax",
+        secure=is_secure(request),
     )
     return response
 
@@ -350,8 +334,6 @@ async def update_language(
     db.commit()
     return {"language": language}
 
-
-# ---------- Задачи ----------
 
 def task_to_dict(task: Task) -> dict:
     return {
@@ -424,8 +406,6 @@ async def delete_task(
     return {"ok": True}
 
 
-# ---------- WebSocket ----------
-
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     user = user_by_token(websocket.cookies.get(SESSION_COOKIE))
@@ -436,7 +416,6 @@ async def websocket_endpoint(websocket: WebSocket):
     await manager.connect(websocket, user.display_name)
     try:
         while True:
-            # Клиент отправляет только service-сообщения; изменения идут через REST.
             await websocket.receive_text()
     except WebSocketDisconnect:
         pass

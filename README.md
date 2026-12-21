@@ -1,80 +1,89 @@
-# Командный Kanban — документация
+# Командный Kanban (реальное время)
 
-> Документация поставляется в неполном виде. Полный порядок развёртывания —
-> в `install.txt`, учётные данные — в `login.txt`.
+Веб-приложение для совместной работы команды в реальном времени. Три колонки (`todo`, `in_progress`, `done`); создание, перемещение и удаление задач мгновенно видны всем участникам.
 
-## 1. Назначение
+**Публичная ссылка (HTTPS-туннель Serveo):**
+https://e721134d4de85f79-95-215-209-134.serveousercontent.com
 
-Веб-приложение для совместной работы команды в реальном времени.
-Модель — Kanban-доска с тремя колонками (`todo`, `in_progress`, `done`).
-Одновременно могут работать несколько удалённых участников: создание,
-перемещение и удаление задач мгновенно отображаются у всех подключённых.
+> Бесплатный анонимный туннель Serveo периодически переподключается и меняет адрес. Актуальная ссылка всегда сохраняется в `public_url.txt` при запуске `SERVEO.bat`. При первом открытии нажмите «Continue to Site» на странице-предупреждении Serveo.
 
-## 2. Состав
+## Быстрое подключение
+
+1. Установите зависимости (Python 3.10+):
+   ```bash
+   python -m pip install -r requirements.txt
+   ```
+2. Запустите `SERVEO.bat` двойным щелчком — он поднимет сервер на `0.0.0.0:8000` (если тот не запущен), создаст HTTPS-туннель Serveo и запишет ссылку в `public_url.txt`.
+3. Откройте ссылку из `public_url.txt` и войдите с логином из `login.txt` (например, `admin` / `Admin123!`) или зарегистрируйтесь на `/login`.
+
+Подробная инструкция — в [`install.txt`](install.txt), доступ из интернета и запасные варианты — в [`ДОСТУП_ИЗ_ИНТЕРНЕТА.txt`](ДОСТУП_ИЗ_ИНТЕРНЕТА.txt).
+
+## Состав проекта
 
 | Файл | Назначение |
 |------|------------|
-| `main.py` | FastAPI-сервер, модели БД, REST API, WebSocket |
-| `index.html` | интерфейс доски |
-| `login.html` | страница входа и регистрации новых участников |
-| `i18n.js` | словарь RU/EN и переключатель языка |
+| `main.py` | FastAPI: БД, REST, WebSocket |
+| `index.html` | доска |
+| `login.html` | вход/регистрация |
+| `i18n.js` | словарь RU/EN |
 | `start_board.pyw` | запуск на Windows без консоли |
+| `SERVEO.bat` | рабочий HTTPS-туннель Serveo + автозапуск сервера |
+| `ТУННЕЛЬ.bat` | запасной туннель Cloudflare (на текущей сети не заработал) |
+| `ЗАПУСК_ИНТЕРНЕТ.bat` | правило брандмауэра и запуск сервера для локальной сети |
 | `requirements.txt` | зависимости |
-| `backup.sql`, `tasks.db.bak` | бэкап базы данных |
-| `install.txt` | инструкция по развёртыванию |
-| `login.txt` | логины и пароли |
+| `backup.sql`, `tasks.db.bak` | бэкап БД |
+| `install.txt` | подключение и запуск |
+| `ДОСТУП_ИЗ_ИНТЕРНЕТА.txt` | доступ из интернета, ограничения, безопасность |
+| `login.txt` | демонстрационные логины и пароли |
 
-## 3. Архитектура
+`tasks.db`, `public_url.txt`, `public_ip.txt`, `serveo.log`, `cloudflared.exe` создаются во время работы и в репозиторий не входят.
+
+## Архитектура
 
 Клиент ↔ FastAPI ↔ SQLAlchemy ↔ SQLite (`tasks.db`).
-Пользователь может зарегистрироваться при первом входе (`/api/register`) —
-учётная запись и выбранный язык сохраняются в таблице `users`.
-Язык интерфейса RU/EN переключается на страницах входа и доски,
-для авторизованного пользователя — через `POST /api/me/language`.
-Одновременное состояние синхронизируется через WebSocket `/ws`:
-сервер рассылает события `new_task`, `update_task`, `delete_task` и
-`online_status`. Авторизация — сессионный cookie `kanban_session`,
-хранится в таблице `sessions`; пароли — PBKDF2.
 
-## 4. REST API
+- Регистрация — `POST /api/register`; язык RU/EN хранится в `users` и меняется через `POST /api/me/language`.
+- Синхронизация — WebSocket `/ws` (события `new_task`, `update_task`, `delete_task`, `online_status`).
+- Авторизация — cookie `kanban_session` (таблица `sessions`), пароли — PBKDF2. За HTTPS-туннелем cookie получает флаг `Secure` (учитывается `X-Forwarded-Proto`).
+
+## REST API
 
 | Метод | Путь | Тело | Описание |
 |-------|------|------|----------|
-| POST | `/api/login` | `{"username", "password"}` | вход, выдаёт cookie |
+| POST | `/api/login` | `{"username","password"}` | вход |
+| POST | `/api/register` | `{"username","display_name","password","language"}` | регистрация |
 | POST | `/api/logout` | — | выход |
 | GET | `/api/me` | — | текущий пользователь |
+| POST | `/api/me/language` | `{"language":"ru"\|"en"}` | смена языка |
 | GET | `/api/tasks` | — | все задачи |
 | POST | `/api/tasks` | `{"title"}` | новая задача |
 | PATCH | `/api/tasks/{id}` | `{"status"}` | смена колонки |
 | DELETE | `/api/tasks/{id}` | — | удаление |
 
-## 5. WebSocket
-
-Подключение: `ws://<host>/ws` (cookie передаётся браузером автоматически).
-Формат сообщения:
-
+WebSocket: `ws://<host>/ws` (за HTTPS — `wss://<host>/ws`), пример сообщения:
 ```json
-{"type": "online_status", "count": 2, "users": ["Алиса", "Борис"]}
+{"type":"online_status","count":2,"users":["Алиса","Борис"]}
 ```
 
-## 6. Развёртывание
-
-Репозиторий: https://github.com/w123-h/123
-(предыдущее зеркало: https://github.com/w123-h/sait)
+## Ручной запуск
 
 ```bash
 git clone https://github.com/w123-h/123.git
 cd 123
 python -m pip install -r requirements.txt
-python -m uvicorn main:app --host 0.0.0.0 --port 8000
+python -m uvicorn main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=*
 ```
 
-См. `install.txt` — там описаны установка зависимостей, восстановление
-базы из бэкапа, запуск с `--host 0.0.0.0` и проверка доступа с двух машин.
+Туннель Serveo вручную (второе окно):
+```bash
+ssh -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL ^
+    -o PreferredAuthentications=keyboard-interactive -o NumberOfPasswordPrompts=1 ^
+    -o ServerAliveInterval=15 -o ExitOnForwardFailure=yes ^
+    -p 443 -R 80:127.0.0.1:8000 serveo@serveo.net
+```
 
-## 7. Администрирование и доработка
+Локально: http://127.0.0.1:8000 · В локальной сети: http://192.168.88.154:8000 (IP может измениться).
 
-Для корпоративного использования желательно заменить SQLite на PostgreSQL,
-вынести секрет сессий в переменные окружения, добавить разграничение прав
-(сейчас все авторизованные пользователи могут менять любые задачи) и
+Репозиторий: https://github.com/w123-h/123 (зеркало: https://github.com/w123-h/sait)
 
+Для продакшена: PostgreSQL вместо SQLite, секрет сессий в переменных окружения, разграничение прав (сейчас все авторизованные меняют любые задачи), замена демо-паролей из `login.txt`.

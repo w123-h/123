@@ -1,9 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Запуск доски на Windows без консоли.
-
-Слушает 0.0.0.0, поэтому к доске могут подключиться другие люди в сети.
-Открывает локальный браузер; остальным нужно зайти на http://<IP-сервера>:8000
-"""
 import ctypes
 import os
 import socket
@@ -27,9 +21,20 @@ def port_busy(port: int) -> bool:
         return sock.connect_ex(("127.0.0.1", port)) == 0
 
 
+def network_ip() -> str:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("8.8.8.8", 80))
+        return sock.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        sock.close()
+
+
 def main() -> None:
     try:
-        import main as app_module  # noqa: F401  (имя файла main.py)
+        import main as app_module
     except Exception as exc:
         ctypes.windll.user32.MessageBoxW(
             0, "Ошибка загрузки main.py:\n%s" % exc, "Kanban", 0x10
@@ -38,7 +43,14 @@ def main() -> None:
 
     if not port_busy(PORT):
         def run_server() -> None:
-            uvicorn.run(app_module.app, host="0.0.0.0", port=PORT, log_level="warning")
+            uvicorn.run(
+                app_module.app,
+                host="0.0.0.0",
+                port=PORT,
+                log_level="warning",
+                proxy_headers=True,
+                forwarded_allow_ips="*",
+            )
 
         threading.Thread(target=run_server, daemon=True).start()
         for _ in range(50):
@@ -46,6 +58,15 @@ def main() -> None:
                 break
             time.sleep(0.1)
 
+    ip = network_ip()
+    ctypes.windll.user32.MessageBoxW(
+        0,
+        "Локально: %s\n\nИз другой сети: http://%s:%d\n\n"
+        "Для доступа из интернета проброс порта %d на этот компьютер "
+        "или HTTPS-туннель (nginx, Cloudflare Tunnel, ngrok)." % (URL, ip, PORT, PORT),
+        "Kanban",
+        0x40,
+    )
     webbrowser.open(URL)
 
 

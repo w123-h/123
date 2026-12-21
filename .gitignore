@@ -1,6 +1,18 @@
+# -*- coding: utf-8 -*-
+# Командный Kanban (реальное время)
 __pycache__/
 *.pyc
 tasks.db
 tasks.db-wal
 tasks.db-shm
 *.zip
+
+# Временные файлы туннелей и логи (создаются при запуске)
+public_url.txt
+public_ip.txt
+internet_setup.log
+serveo.log
+serveo.out.log
+tunnel_url.txt
+tunnel-run.log
+cloudflared.exe
