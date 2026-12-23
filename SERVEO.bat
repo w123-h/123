@@ -35,7 +35,7 @@ echo Saved to public_url.txt
 echo First visit: click "Continue to Site" on the Serveo warning page.
 echo.
 
-python "%~dp0update_public_link.py" >> "%~dp0link_update.log" 2>&1
+python "%~dp0update_public_link.py" >nul 2>&1
 
 :waitdrop
 powershell -NoProfile -Command "if (Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'ssh.exe' -and $_.CommandLine -match 'serveo' }) { exit 1 } else { exit 0 }"
