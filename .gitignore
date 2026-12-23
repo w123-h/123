@@ -13,6 +13,7 @@ public_ip.txt
 internet_setup.log
 serveo.log
 serveo.out.log
+link_update.log
 tunnel_url.txt
 tunnel-run.log
 cloudflared.exe
