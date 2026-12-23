@@ -6,7 +6,7 @@
 Проброс порта на роутере и правило брандмауэра для него не нужны.
 
 Текущая публичная ссылка:
-  https://b8484b5c7904b961-78-85-49-162.serveousercontent.com
+  https://a2dc7f52803fc4ff-78-85-49-162.serveousercontent.com
 
 Она же сохраняется в public_url.txt при каждом запуске SERVEO.bat.
 
