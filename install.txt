@@ -6,7 +6,7 @@
   https://github.com/w123-h/123.git
 
 Публичная ссылка (HTTPS-туннель Serveo):
-  https://f5678e5112ecfd00-95-215-209-168.serveousercontent.com
+  https://7c1cdacadad827a9-95-215-209-168.serveousercontent.com
 
 Вход в доску: логины и пароли из файла login.txt (admin / Admin123!,
 alice / Alice123!, bob / Bob123!) или регистрация на странице /login.
